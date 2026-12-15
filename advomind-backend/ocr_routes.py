@@ -27,6 +27,7 @@ from flask import Blueprint, request, jsonify
 from ai_routes import _verify_caller, _has_case_access, _err
 from firebase_admin_setup import get_admin_db
 import ocr_service
+import ocr_vision
 
 ocr_bp = Blueprint("ocr", __name__, url_prefix="/ocr")
 
@@ -42,6 +43,9 @@ def process_file():
     data = request.get_json(silent=True) or {}
     file_id = data.get("fileId")
     force_ocr = bool(data.get("forceOcr"))
+    engine = str(data.get("engine") or "tesseract").strip().lower()
+    if engine not in ("tesseract", "gemini", "local"):
+        return _err("Unknown OCR engine", 400)
 
     if not file_id:
         return _err("fileId is required")
@@ -69,7 +73,10 @@ def process_file():
     filename = file_data.get("name") or storage_path
 
     try:
-        result = ocr_service.extract_text(file_bytes, filename, force_ocr=force_ocr)
+        if engine == "tesseract":
+            result = ocr_service.extract_text(file_bytes, filename, force_ocr=force_ocr)
+        else:
+            result = ocr_vision.extract_text_vision(file_bytes, filename, engine, force_ocr=force_ocr)
     except ocr_service.UnsupportedFileType as e:
         return _err(str(e), 415)
     except ValueError as e:                      # e.g. password-protected PDF

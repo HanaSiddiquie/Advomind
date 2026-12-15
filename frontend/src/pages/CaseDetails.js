@@ -68,6 +68,13 @@ function CaseDetails() {
   const [uploading, setUploading] = useState(false);
 
   const [extractingFileId, setExtractingFileId] = useState(null);
+  const [ocrEngine, setOcrEngine] = useState(() => {
+    try { return localStorage.getItem("advomind_ocr_engine") || "tesseract"; } catch (e) { return "tesseract"; }
+  });
+  const chooseOcrEngine = (v) => {
+    setOcrEngine(v);
+    try { localStorage.setItem("advomind_ocr_engine", v); } catch (e) {}
+  };
   const [viewingFile, setViewingFile] = useState(null);
 
   const [tab, setTab] = useState("summary");
@@ -709,7 +716,7 @@ function CaseDetails() {
 const runExtraction = async (f, forceOcr = false) => {
   setExtractingFileId(f.id);
   try {
-    const result = await extractFileText(f.id, forceOcr);
+      const result = await extractFileText(f.id, forceOcr, ocrEngine);
     await fetchFiles(userId);
         if (result.warnings && result.warnings.length > 0) {
       alert("Text extracted, but please note:\n\n" + result.warnings.join("\n\n"));
@@ -725,6 +732,7 @@ const runExtraction = async (f, forceOcr = false) => {
 };
 
 const ocrSummary = (f) => {
+  if ((f.ocrMethod || "").startsWith("vision:")) return f.ocrMethod === "vision:gemini" ? "AI-read · Gemini" : "AI-read · Own model";
   if (f.ocrMethod === "text-layer") return "Text layer";
   if (f.ocrMethod === "document-text") return "Document text";
   if (typeof f.ocrConfidence === "number") return `OCR · ${Math.round(f.ocrConfidence)}%`;
@@ -1410,6 +1418,18 @@ const isOldWordFile = (f) => /\.doc$/i.test(f.name || "");
 
     {canExtractText(f) && (
       <div style={fileActions}>
+                <select
+          className="am-model-select"
+          aria-label="OCR engine"
+          title="Which engine reads scanned pages"
+          value={ocrEngine}
+          onChange={(e) => chooseOcrEngine(e.target.value)}
+          disabled={extractingFileId === f.id}
+        >
+          <option value="tesseract">Tesseract (default)</option>
+          <option value="gemini">Gemini (AI)</option>
+          <option value="local">Own model (AI)</option>
+        </select>
         {f.extractedText ? (
           <>
             <Badge tone={(f.ocrWarnings || []).length > 0 ? "danger" : "success"}>
